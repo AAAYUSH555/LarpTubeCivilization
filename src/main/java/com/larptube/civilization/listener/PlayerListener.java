@@ -2,12 +2,15 @@ package com.larptube.civilization.listener;
 
 import com.larptube.civilization.LarpTubeCivilization;
 import com.larptube.civilization.gui.IconPickerGUI;
+import com.larptube.civilization.gui.RolePickerGUI;
 import com.larptube.civilization.manager.FactionManager;
 import com.larptube.civilization.manager.OneLifeManager;
 import com.larptube.civilization.model.Faction;
 import com.larptube.civilization.model.Phase;
+import com.larptube.civilization.model.PlayerRole;
 import io.papermc.paper.event.player.AsyncChatEvent;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.minimessage.MiniMessage;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
@@ -23,6 +26,8 @@ import org.bukkit.event.entity.FoodLevelChangeEvent;
 import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.entity.SpawnerSpawnEvent;
 import org.bukkit.event.inventory.InventoryClickEvent;
+import org.bukkit.event.inventory.InventoryCloseEvent;
+import org.bukkit.event.inventory.InventoryDragEvent;
 import org.bukkit.event.player.AsyncPlayerPreLoginEvent;
 import org.bukkit.event.player.PlayerChangedWorldEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
@@ -87,6 +92,14 @@ public class PlayerListener implements Listener {
         plugin.getBossBarManager().addPlayer(player);
         plugin.getScoreboardManager().updateAll();
         plugin.getBossBarManager().update();
+
+        if (plugin.getRoleManager().getRole(player.getUniqueId()) == null) {
+            Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                if (player.isOnline() && plugin.getRoleManager().getRole(player.getUniqueId()) == null) {
+                    new RolePickerGUI().open(player);
+                }
+            }, 5L);
+        }
     }
 
     @EventHandler
@@ -243,6 +256,44 @@ public class PlayerListener implements Listener {
         player.closeInventory();
         player.sendMessage(Component.text("Updated " + faction.getDisplayName() + " icon to ", net.kyori.adventure.text.format.NamedTextColor.GREEN)
                 .append(MM.deserialize(iconTag)));
+    }
+
+    @EventHandler
+    public void onRoleGuiClick(InventoryClickEvent event) {
+        if (!(event.getInventory().getHolder() instanceof RolePickerGUI gui)) return;
+        event.setCancelled(true);
+        if (!(event.getWhoClicked() instanceof Player player)) return;
+
+        PlayerRole role = gui.getRoleForSlot(event.getRawSlot());
+        if (role == null) return;
+
+        plugin.getRoleManager().setRole(player.getUniqueId(), role);
+        player.closeInventory();
+        player.sendMessage(Component.text("You chose the ", NamedTextColor.GREEN)
+                .append(Component.text(role.getDisplayName(), role.getColor()))
+                .append(Component.text(" role!", NamedTextColor.GREEN)));
+    }
+
+    @EventHandler
+    public void onRoleGuiDrag(InventoryDragEvent event) {
+        if (event.getInventory().getHolder() instanceof RolePickerGUI) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler
+    public void onRoleGuiClose(InventoryCloseEvent event) {
+        if (!(event.getInventory().getHolder() instanceof RolePickerGUI)) return;
+        if (!(event.getPlayer() instanceof Player player)) return;
+        if (!plugin.isEnabled()) return;
+
+        if (plugin.getRoleManager().getRole(player.getUniqueId()) == null) {
+            Bukkit.getScheduler().runTask(plugin, () -> {
+                if (player.isOnline() && plugin.getRoleManager().getRole(player.getUniqueId()) == null) {
+                    new RolePickerGUI().open(player);
+                }
+            });
+        }
     }
 
     @EventHandler(ignoreCancelled = true)

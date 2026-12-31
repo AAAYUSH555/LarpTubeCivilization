@@ -9,6 +9,7 @@ import com.larptube.civilization.manager.BossBarManager;
 import com.larptube.civilization.manager.FactionManager;
 import com.larptube.civilization.manager.OneLifeManager;
 import com.larptube.civilization.manager.PhaseManager;
+import com.larptube.civilization.manager.RoleManager;
 import com.larptube.civilization.manager.ScoreboardManager;
 import org.bukkit.Bukkit;
 import org.bukkit.command.PluginCommand;
@@ -29,6 +30,7 @@ public class LarpTubeCivilization extends JavaPlugin {
     private ScoreboardManager scoreboardManager;
     private BossBarManager bossBarManager;
     private AirdropManager airdropManager;
+    private RoleManager roleManager;
     private boolean spawnersDisabled = true;
 
     @Override
@@ -42,6 +44,7 @@ public class LarpTubeCivilization extends JavaPlugin {
         this.scoreboardManager = new ScoreboardManager(this);
         this.bossBarManager = new BossBarManager(this);
         this.airdropManager = new AirdropManager(this);
+        this.roleManager = new RoleManager(this);
 
         loadAll();
 
@@ -121,6 +124,7 @@ public class LarpTubeCivilization extends JavaPlugin {
         phaseManager.load();
         bossBarManager.load();
         airdropManager.load(dataConfig);
+        roleManager.load(dataConfig);
     }
 
     private void initDataFile() {
@@ -141,6 +145,7 @@ public class LarpTubeCivilization extends JavaPlugin {
         factionManager.save(dataConfig);
         oneLifeManager.save(dataConfig);
         airdropManager.save(dataConfig);
+        roleManager.save(dataConfig);
         dataConfig.set("spawners-disabled", spawnersDisabled);
         try {
             dataConfig.save(dataFile);
@@ -171,6 +176,10 @@ public class LarpTubeCivilization extends JavaPlugin {
 
     public AirdropManager getAirdropManager() {
         return airdropManager;
+    }
+
+    public RoleManager getRoleManager() {
+        return roleManager;
     }
 
     public boolean isSpawnersDisabled() {
