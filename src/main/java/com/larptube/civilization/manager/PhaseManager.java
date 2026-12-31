@@ -31,6 +31,7 @@ public class PhaseManager {
     private int remainingSeconds = 0;
     private boolean running = false;
     private boolean paused = false;
+    private boolean waitingForNext = false;
     private boolean entryLocked = false;
 
     private boolean graceActive = false;
@@ -63,7 +64,8 @@ public class PhaseManager {
             Boolean lockEntry = map.get("lock-entry") instanceof Boolean b ? b : null;
             Boolean startGrace = map.get("start-grace") instanceof Boolean b ? b : null;
             double hungerMult = map.get("hunger-multiplier") instanceof Number n ? Math.max(0.0, n.doubleValue()) : 1.0;
-            phases.add(new Phase(id, display, instruction, Math.max(1, duration), pvp, oneLife, friendlyFire, lockEntry, startGrace, hungerMult));
+            boolean waitAtEnd = map.get("wait-at-end") instanceof Boolean b && b;
+            phases.add(new Phase(id, display, instruction, Math.max(1, duration), pvp, oneLife, friendlyFire, lockEntry, startGrace, hungerMult, waitAtEnd));
         }
     }
 
@@ -104,7 +106,7 @@ public class PhaseManager {
             id = baseId + "_" + suffix++;
         }
         boolean pvp = currentIndex >= 0 && currentIndex < phases.size() && phases.get(currentIndex).pvp();
-        Phase created = new Phase(id, display, display, Math.max(1, minutes) * 60, pvp, null, null, null, null, 1.0);
+        Phase created = new Phase(id, display, display, Math.max(1, minutes) * 60, pvp, null, null, null, null, 1.0, false);
         phases.add(created);
 
         List<Map<?, ?>> rawList = plugin.getConfig().getMapList("phases");
@@ -199,6 +201,9 @@ public class PhaseManager {
     }
 
     public String getFormattedTime() {
+        if (waitingForNext) {
+            return "Soon";
+        }
         if (!running && currentIndex < 0) {
             return plugin.getConfig().getString("scoreboard.idle-time-text", "--:--");
         }
@@ -331,6 +336,7 @@ public class PhaseManager {
         stopTask();
         running = false;
         paused = false;
+        waitingForNext = false;
         entryLocked = false;
         graceActive = false;
         graceSeconds = 0;
@@ -411,6 +417,7 @@ public class PhaseManager {
 
     public boolean addTime(int seconds) {
         if (!running) return false;
+        waitingForNext = false;
         remainingSeconds = Math.max(1, remainingSeconds + seconds);
         plugin.getScoreboardManager().updateAll();
         plugin.getBossBarManager().update();
@@ -421,16 +428,17 @@ public class PhaseManager {
         if (!running) return false;
         remainingSeconds -= seconds;
         if (remainingSeconds <= 0) {
-            nextPhase();
+            handlePhaseTimerEnd();
         } else {
             plugin.getScoreboardManager().updateAll();
-        plugin.getBossBarManager().update();
+            plugin.getBossBarManager().update();
         }
         return true;
     }
 
     public boolean setTime(int seconds) {
         if (!running) return false;
+        waitingForNext = false;
         remainingSeconds = Math.max(1, seconds);
         plugin.getScoreboardManager().updateAll();
         plugin.getBossBarManager().update();
@@ -460,7 +468,20 @@ public class PhaseManager {
         return true;
     }
 
+    private void handlePhaseTimerEnd() {
+        Phase current = getCurrentPhase();
+        if (current != null && current.waitAtEnd()) {
+            remainingSeconds = 0;
+            waitingForNext = true;
+            plugin.getScoreboardManager().updateAll();
+            plugin.getBossBarManager().update();
+            return;
+        }
+        nextPhase();
+    }
+
     private void activatePhase(Phase phase) {
+        this.waitingForNext = false;
         this.remainingSeconds = phase.durationSeconds();
 
         if (phase.oneLifeOverride() != null) {
@@ -522,10 +543,10 @@ public class PhaseManager {
                 }
             }
 
-            if (running) {
+            if (running && !waitingForNext) {
                 remainingSeconds--;
                 if (remainingSeconds <= 0) {
-                    nextPhase();
+                    handlePhaseTimerEnd();
                     return;
                 }
                 updated = true;

@@ -10,6 +10,7 @@ public record Phase(
         Boolean friendlyFireOverride,
         Boolean lockEntryOverride,
         Boolean startGrace,
-        double hungerMultiplier
+        double hungerMultiplier,
+        boolean waitAtEnd
 ) {
 }

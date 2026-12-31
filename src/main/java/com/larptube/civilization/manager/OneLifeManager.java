@@ -35,7 +35,7 @@ public class OneLifeManager {
         );
         broadcastElimination = plugin.getConfig().getString(
                 "one-life.broadcast-elimination",
-                "<red>☠ <white>{player}</white> <gray>({faction})</gray> has been eliminated!</red>"
+                "<red>ELIMINATION!</red> <{color}>{faction}</{color}> <white>{player}</white> <gray>has been eliminated!</gray> <white>{remaining}</white> <gray>remain in the</gray> <{color}>{faction}</{color}> <gray>civilization.</gray>"
         );
 
         for (String uuidStr : dataConfig.getStringList("one-life.eliminated")) {
@@ -75,13 +75,6 @@ public class OneLifeManager {
         eliminatedPlayers.add(player.getUniqueId());
         plugin.saveData();
 
-        Faction faction = plugin.getFactionManager().getPlayerFaction(player.getUniqueId());
-        String factionText = faction == null ? "None" : faction.getDisplayName();
-        String msg = broadcastElimination
-                .replace("{player}", player.getName())
-                .replace("{faction}", factionText);
-        Bukkit.broadcast(MM.deserialize(msg));
-
         // Kick on the next tick so death handling finishes cleanly
         Bukkit.getScheduler().runTask(plugin, () -> {
             if (player.isOnline()) {
@@ -89,6 +82,25 @@ public class OneLifeManager {
             }
             plugin.getScoreboardManager().updateAll();
         });
+    }
+
+    public Component buildEliminationMessage(Player player) {
+        FactionManager fm = plugin.getFactionManager();
+        Faction faction = fm.getPlayerFaction(player.getUniqueId());
+        if (faction == null) {
+            return MM.deserialize("<red>ELIMINATION!</red> <white>" + player.getName() + "</white> <gray>has been eliminated!</gray>");
+        }
+        int remaining = fm.getRemainingPlayerCount(faction.getId());
+        if (!isEliminated(player.getUniqueId())) {
+            remaining = Math.max(0, remaining - 1);
+        }
+        String colorTag = faction.getColor().toString().toLowerCase(Locale.ROOT);
+        String msg = broadcastElimination
+                .replace("{player}", player.getName())
+                .replace("{faction}", faction.getDisplayName())
+                .replace("{color}", colorTag)
+                .replace("{remaining}", String.valueOf(remaining));
+        return MM.deserialize(msg);
     }
 
     public boolean revive(UUID uuid) {

@@ -88,36 +88,50 @@ factions:
 one-life:
   enabled: false
   kick-message: "<red><bold>YOU HAVE BEEN ELIMINATED!</bold></red>\n<white>One Life Mode is ON.\nYou cannot rejoin until it is turned OFF.</white>"
-  broadcast-elimination: "<red>☠</red> <white>{player}</white> <gray>({faction})</gray> <white>has been eliminated.</white>"
+  broadcast-elimination: "<red>ELIMINATION!</red> <{color}>{faction}</{color}> <white>{player}</white> <gray>has been eliminated!</gray> <white>{remaining}</white> <gray>remain in the</gray> <{color}>{faction}</{color}> <gray>civilization.</gray>"
 
 # 9. EVENT PHASES (runs top to bottom when you run /event start)
 phases:
+  - id: starting_soon
+    display: "Starting Soon"
+    instruction: "Get ready! The event is starting soon."
+    minutes: 30
+    pvp: false
+    friendly-fire: false
+    lock-entry: false
   - id: preparation
     display: "Preparation"
     instruction: "Join a faction and wait in the lobby to be teleported!"
-    minutes: 15
+    minutes: 20
     pvp: false
     friendly-fire: false
     lock-entry: false
   - id: hunger
     display: "Hunger"
-    instruction: "Find food and survive! Grace Period has started."
-    minutes: 15
+    instruction: "Find food and survive!"
+    minutes: 20
     pvp: true
     friendly-fire: true
     lock-entry: true
     start-grace: true
     hunger-multiplier: 1.5
-  - id: skirmish
-    display: "PvP Enabled"
-    instruction: "Attack other civilizations! Friendly Fire is ON!"
-    minutes: 30
-    pvp: true
-    friendly-fire: true
-  - id: sudden_death
-    display: "Sudden Death"
-    instruction: "One Life Mode is ON! If you die, you are out!"
+  - id: land_expansion
+    display: "Land Expansion"
+    instruction: "Expand your civilization's territory!"
     minutes: 20
     pvp: true
     friendly-fire: true
-    one-life: true
+  - id: town_construction
+    display: "Town Construction"
+    instruction: "Build and fortify your town!"
+    minutes: 40
+    pvp: true
+    friendly-fire: true
+    wait-at-end: true
+  - id: open_borders
+    display: "Open Borders"
+    instruction: "Borders are open! Fight other civilizations!"
+    minutes: 40
+    pvp: true
+    friendly-fire: true
+    wait-at-end: true

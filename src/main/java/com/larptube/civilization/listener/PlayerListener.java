@@ -331,10 +331,14 @@ public class PlayerListener implements Listener {
     @EventHandler
     public void onDeath(PlayerDeathEvent event) {
         Player player = event.getEntity();
+        player.getWorld().strikeLightningEffect(player.getLocation());
+
         OneLifeManager oneLife = plugin.getOneLifeManager();
         if (oneLife.isEnabled()) {
             oneLife.eliminate(player);
         }
+        event.deathMessage(oneLife.buildEliminationMessage(player));
+        Bukkit.getScheduler().runTask(plugin, () -> plugin.getScoreboardManager().updateAll());
     }
 
     @EventHandler(ignoreCancelled = true)
