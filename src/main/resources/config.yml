@@ -1,0 +1,119 @@
+# ============================================================
+# LarpTubeCivilization Config (Paper 1.21.1+)
+# After editing this file, run /event reload in chat!
+# ============================================================
+
+# 1. BOSS BAR (bar at the top of the screen)
+bossbar:
+  enabled: true
+  # Colors: PINK, BLUE, RED, GREEN, YELLOW, PURPLE, WHITE
+  color: "YELLOW"
+  # Styles: PROGRESS, NOTCHED_6, NOTCHED_10, NOTCHED_12, NOTCHED_20
+  style: "PROGRESS"
+  text: "<yellow><bold>{phase}</bold></yellow> <gray>|</gray> <white>Next: <green>{time}</green></white> <gray>|</gray> <white>Grace: <aqua>{grace}</aqua></white>"
+
+# 2. SCOREBOARD (box on the right side of the screen)
+scoreboard:
+  title: "<yellow><bold>LarpTube Civilization</bold></yellow>"
+  # Use "" for an empty line
+  lines:
+    - ""
+    - "<yellow>⏰</yellow> <white>Next Phase:</white> <green>{time}</green>"
+    - "<green>🔥</green> <white>Phase:</white> <green>{phase}</green>"
+    - "<aqua>⛊</aqua> <white>Grace:</white> <aqua>{grace}</aqua>"
+    - ""
+    - "<yellow><bold>Remaining Players</bold></yellow>"
+    - "{factions}"
+    - ""
+  faction-format: "{icon} <white>{faction}: </white><{color}>{count}</{color}>"
+
+# 3. GRACE PERIOD (independent PvP-off timer)
+grace-period:
+  minutes: 45
+  start-message: "<aqua>⛊</aqua> <white>Grace Period started for</white> <green>{minutes} minutes</green><white> — PvP is OFF.</white>"
+  end-message: "<yellow>⛊</yellow> <white>Grace Period has ended!</white> <green>PvP is now ON.</green>"
+
+# 4. TERRITORY BORDERS (each faction gets its own island border)
+borders:
+  enabled: false
+  disable-after-grace: true
+
+# 5. MOB SPAWNERS
+# true = all mob spawner cages are blocked (toggle in-game: /event spawners on|off)
+disable-spawners: true
+
+# 6. AIRDROPS (chests dropped 100-200 blocks away, or between two faction players)
+airdrop:
+  # Maximum chests allowed per civilization
+  max-per-faction: 50
+  # Distance range from a solo player (in blocks)
+  min-distance: 100
+  max-distance: 200
+  # Items inside each chest (ITEM_NAME:AMOUNT)
+  loot:
+    - "BREAD:8"
+    - "COOKED_BEEF:6"
+    - "APPLE:6"
+    - "GOLDEN_APPLE:1"
+    - "WHEAT_SEEDS:8"
+    - "OAK_SAPLING:2"
+    - "TORCH:16"
+
+# 7. FACTIONS (teams)
+factions:
+  auto-assign-on-join: true
+  friendly-fire: false
+  default-spawn-radius: 10
+  tab-prefix: true
+  chat-prefix: true
+
+  list:
+    ice:
+      display-name: "Ice"
+      icon: "<aqua>[❄]</aqua>"
+      color: "AQUA"
+    sun:
+      display-name: "Sun"
+      icon: "<yellow>[☀]</yellow>"
+      color: "YELLOW"
+    nature:
+      display-name: "Nature"
+      icon: "<green>[☘]</green>"
+      color: "GREEN"
+
+# 8. ONE LIFE MODE (die once = kicked until turned off)
+one-life:
+  enabled: false
+  kick-message: "<red><bold>YOU HAVE BEEN ELIMINATED!</bold></red>\n<white>One Life Mode is ON.\nYou cannot rejoin until it is turned OFF.</white>"
+  broadcast-elimination: "<red>☠</red> <white>{player}</white> <gray>({faction})</gray> <white>has been eliminated.</white>"
+
+# 9. EVENT PHASES (runs top to bottom when you run /event start)
+phases:
+  - id: preparation
+    display: "Preparation"
+    instruction: "Join a faction and wait in the lobby to be teleported!"
+    minutes: 15
+    pvp: false
+    friendly-fire: false
+    lock-entry: false
+  - id: hunger
+    display: "Hunger"
+    instruction: "Find food and survive! Grace Period has started."
+    minutes: 15
+    pvp: true
+    friendly-fire: true
+    lock-entry: true
+    start-grace: true
+  - id: skirmish
+    display: "PvP Enabled"
+    instruction: "Attack other civilizations! Friendly Fire is ON!"
+    minutes: 30
+    pvp: true
+    friendly-fire: true
+  - id: sudden_death
+    display: "Sudden Death"
+    instruction: "One Life Mode is ON! If you die, you are out!"
+    minutes: 20
+    pvp: true
+    friendly-fire: true
+    one-life: true

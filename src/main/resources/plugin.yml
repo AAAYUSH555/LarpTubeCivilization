@@ -1,0 +1,40 @@
+name: LarpTubeCivilization
+version: 1.0.0
+main: com.larptube.civilization.LarpTubeCivilization
+api-version: '1.21'
+description: 100-Player Civilization Event plugin with factions, phases, live scoreboard, teleportation, and one-life mode.
+authors:
+  - LarpTube
+
+commands:
+  faction:
+    description: Manage factions, player assignments, and civilization teleports.
+    usage: /faction <list|assign|balance|wand|setspawn|setborder|tp|tphere|tpall|friendlyfire|setleader|removeleader|seticon>
+    permission: larptube.admin
+    aliases:
+      - f
+      - civ
+  event:
+    description: Control event phases, timers, one-life mode, and plugin configuration.
+    usage: /event <start|pause|resume|next|stop|grace|phase|queue|airdrop|spawners|lock|borders|bossbar|onelife|revive|reload>
+    permission: larptube.admin
+    aliases:
+      - ltc
+  fchat:
+    description: Toggle faction-only chat or send a message to your faction.
+    usage: /fchat [message]
+    aliases:
+      - fc
+  global:
+    description: Switch back to normal global chat.
+    usage: /global
+    aliases:
+      - g
+
+permissions:
+  larptube.admin:
+    description: Full access to LarpTubeCivilization admin commands.
+    default: op
+  larptube.onelife.bypass:
+    description: Allows bypassing One Life Mode death kick and rejoin lock.
+    default: op
