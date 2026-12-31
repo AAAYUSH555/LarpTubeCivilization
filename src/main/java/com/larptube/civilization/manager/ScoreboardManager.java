@@ -27,7 +27,7 @@ public class ScoreboardManager {
         org.bukkit.scoreboard.ScoreboardManager manager = Bukkit.getScoreboardManager();
         Scoreboard board = manager.getNewScoreboard();
         Component title = MM.deserialize(plugin.getConfig().getString(
-                "scoreboard.title", "<#E6D5B8><bold>LarpTube Civilization</bold></#E6D5B8>"));
+                "scoreboard.title", "<blue><bold>LarpTube Civilization</bold></blue>"));
         Objective obj = board.registerNewObjective(OBJECTIVE_NAME, Criteria.DUMMY, title);
         obj.setDisplaySlot(DisplaySlot.SIDEBAR);
         boards.put(player.getUniqueId(), board);
@@ -55,7 +55,7 @@ public class ScoreboardManager {
         if (obj == null) return;
 
         Component title = MM.deserialize(plugin.getConfig().getString(
-                "scoreboard.title", "<#E6D5B8><bold>LarpTube Civilization</bold></#E6D5B8>"));
+                "scoreboard.title", "<blue><bold>LarpTube Civilization</bold></blue>"));
         obj.displayName(title);
 
         List<Component> lines = buildLines();

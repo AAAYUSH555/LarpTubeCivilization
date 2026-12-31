@@ -14,7 +14,7 @@ bossbar:
 
 # 2. SCOREBOARD (box on the right side of the screen)
 scoreboard:
-  title: "<yellow><bold>LarpTube Civilization</bold></yellow>"
+  title: "<blue><bold>LarpTube Civilization</bold></blue>"
   # Use "" for an empty line
   lines:
     - ""
@@ -72,17 +72,17 @@ factions:
 
   list:
     ice:
-      display-name: "Ice"
-      icon: "<aqua>[❄]</aqua>"
-      color: "AQUA"
+      display-name: "Arctic"
+      icon: "<blue>[❄]</blue>"
+      color: "BLUE"
     sun:
-      display-name: "Sun"
-      icon: "<yellow>[☀]</yellow>"
-      color: "YELLOW"
+      display-name: "Solar"
+      icon: "<gold>[☀]</gold>"
+      color: "GOLD"
     nature:
-      display-name: "Nature"
-      icon: "<green>[☘]</green>"
-      color: "GREEN"
+      display-name: "Forest"
+      icon: "<dark_green>[☘]</dark_green>"
+      color: "DARK_GREEN"
 
 # 8. ONE LIFE MODE (die once = kicked until turned off)
 one-life:

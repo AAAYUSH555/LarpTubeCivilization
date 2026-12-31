@@ -540,9 +540,12 @@ public class FactionManager {
     }
 
     private Color toBukkitColor(NamedTextColor color) {
+        if (color == NamedTextColor.BLUE || color == NamedTextColor.DARK_BLUE) return Color.fromRGB(85, 85, 255);
         if (color == NamedTextColor.AQUA || color == NamedTextColor.DARK_AQUA) return Color.fromRGB(85, 255, 255);
-        if (color == NamedTextColor.YELLOW || color == NamedTextColor.GOLD) return Color.fromRGB(255, 220, 60);
-        if (color == NamedTextColor.GREEN || color == NamedTextColor.DARK_GREEN) return Color.fromRGB(85, 255, 85);
+        if (color == NamedTextColor.GOLD) return Color.fromRGB(255, 170, 0);
+        if (color == NamedTextColor.YELLOW) return Color.fromRGB(255, 220, 60);
+        if (color == NamedTextColor.DARK_GREEN) return Color.fromRGB(0, 170, 0);
+        if (color == NamedTextColor.GREEN) return Color.fromRGB(85, 255, 85);
         if (color == NamedTextColor.RED || color == NamedTextColor.DARK_RED) return Color.fromRGB(255, 85, 85);
         return Color.fromRGB(255, 255, 255);
     }
