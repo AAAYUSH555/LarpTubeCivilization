@@ -446,6 +446,38 @@ public class FactionManager {
         player.setWorldBorder(border);
     }
 
+    /**
+     * Returns the other faction whose spawn point is strictly closer to loc than the given faction's spawn.
+     * Used for automatic dividing lines when no manual WorldBorder is set.
+     */
+    public Faction getCloserEnemyFaction(Faction own, Location loc) {
+        if (own == null || loc == null || loc.getWorld() == null) return null;
+        Location ownSpawn = own.getSpawnLocation();
+        if (ownSpawn == null || !loc.getWorld().equals(ownSpawn.getWorld())) return null;
+
+        double ownDx = loc.getX() - ownSpawn.getX();
+        double ownDz = loc.getZ() - ownSpawn.getZ();
+        double ownDistSq = ownDx * ownDx + ownDz * ownDz;
+
+        Faction closestEnemy = null;
+        double closestDistSq = ownDistSq;
+
+        for (Faction other : factions.values()) {
+            if (other.getId().equals(own.getId())) continue;
+            Location otherSpawn = other.getSpawnLocation();
+            if (otherSpawn == null || !loc.getWorld().equals(otherSpawn.getWorld())) continue;
+
+            double dx = loc.getX() - otherSpawn.getX();
+            double dz = loc.getZ() - otherSpawn.getZ();
+            double distSq = dx * dx + dz * dz;
+            if (distSq < closestDistSq) {
+                closestDistSq = distSq;
+                closestEnemy = other;
+            }
+        }
+        return closestEnemy;
+    }
+
     public boolean setLeader(Player player) {
         Faction faction = getPlayerFaction(player.getUniqueId());
         if (faction == null) return false;

@@ -27,6 +27,7 @@ import org.bukkit.event.player.AsyncPlayerPreLoginEvent;
 import org.bukkit.event.player.PlayerChangedWorldEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerRespawnEvent;
 import org.bukkit.inventory.EquipmentSlot;
@@ -93,6 +94,29 @@ public class PlayerListener implements Listener {
             plugin.getScoreboardManager().updateAll();
             plugin.getBossBarManager().update();
         });
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onTerritoryMove(PlayerMoveEvent event) {
+        FactionManager fm = plugin.getFactionManager();
+        if (!fm.areBordersEnabled()) return;
+
+        org.bukkit.Location from = event.getFrom();
+        org.bukkit.Location to = event.getTo();
+        if (from.getBlockX() == to.getBlockX() && from.getBlockZ() == to.getBlockZ()) return;
+
+        Player player = event.getPlayer();
+        Faction own = fm.getPlayerFaction(player.getUniqueId());
+        if (own == null || own.hasBorder()) return; // manual WorldBorder handles itself
+
+        Faction enemyAtTo = fm.getCloserEnemyFaction(own, to);
+        if (enemyAtTo == null) return;
+
+        // Only block crossing the line so players already inside enemy land aren't trapped
+        if (fm.getCloserEnemyFaction(own, from) == null) {
+            event.setTo(from);
+            player.sendActionBar(Component.text("Cannot enter " + enemyAtTo.getDisplayName() + " territory while borders are ON!", net.kyori.adventure.text.format.NamedTextColor.RED));
+        }
     }
 
     @EventHandler
