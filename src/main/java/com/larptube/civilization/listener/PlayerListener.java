@@ -30,6 +30,9 @@ import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerRespawnEvent;
+import org.bukkit.event.player.PlayerTeleportEvent;
+import org.bukkit.event.vehicle.VehicleMoveEvent;
+import org.bukkit.util.Vector;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.persistence.PersistentDataType;
@@ -107,15 +110,78 @@ public class PlayerListener implements Listener {
 
         Player player = event.getPlayer();
         Faction own = fm.getPlayerFaction(player.getUniqueId());
-        if (own == null || own.hasBorder()) return; // manual WorldBorder handles itself
+        if (own == null || own.hasBorder()) return;
 
         Faction enemyAtTo = fm.getCloserEnemyFaction(own, to);
         if (enemyAtTo == null) return;
 
-        // Only block crossing the line so players already inside enemy land aren't trapped
+        player.sendActionBar(Component.text("Cannot enter " + enemyAtTo.getDisplayName() + " territory while borders are ON!", net.kyori.adventure.text.format.NamedTextColor.RED));
+
         if (fm.getCloserEnemyFaction(own, from) == null) {
             event.setTo(from);
-            player.sendActionBar(Component.text("Cannot enter " + enemyAtTo.getDisplayName() + " territory while borders are ON!", net.kyori.adventure.text.format.NamedTextColor.RED));
+        } else {
+            // Already slipped past: push back smoothly toward own faction spawn
+            org.bukkit.Location ownSpawn = own.getSpawnLocation();
+            if (ownSpawn != null && ownSpawn.getWorld().equals(player.getWorld())) {
+                Vector push = ownSpawn.toVector().subtract(to.toVector()).setY(0);
+                if (push.lengthSquared() > 0.001) {
+                    player.setVelocity(push.normalize().multiply(0.65).setY(0.1));
+                }
+            }
+        }
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onTerritoryTeleport(PlayerTeleportEvent event) {
+        if (event.getCause() != PlayerTeleportEvent.TeleportCause.ENDER_PEARL
+                && event.getCause() != PlayerTeleportEvent.TeleportCause.CHORUS_FRUIT) {
+            return;
+        }
+        FactionManager fm = plugin.getFactionManager();
+        if (!fm.areBordersEnabled()) return;
+
+        Player player = event.getPlayer();
+        Faction own = fm.getPlayerFaction(player.getUniqueId());
+        if (own == null) return;
+
+        if (own.hasBorder()) {
+            if (fm.isOutsideBorder(own, event.getTo())) {
+                event.setCancelled(true);
+                player.sendActionBar(Component.text("Cannot teleport outside your faction border!", net.kyori.adventure.text.format.NamedTextColor.RED));
+            }
+            return;
+        }
+
+        Faction enemyAtTo = fm.getCloserEnemyFaction(own, event.getTo());
+        if (enemyAtTo != null) {
+            event.setCancelled(true);
+            player.sendActionBar(Component.text("Cannot pearl into " + enemyAtTo.getDisplayName() + " territory!", net.kyori.adventure.text.format.NamedTextColor.RED));
+        }
+    }
+
+    @EventHandler
+    public void onVehicleMove(VehicleMoveEvent event) {
+        FactionManager fm = plugin.getFactionManager();
+        if (!fm.areBordersEnabled()) return;
+        if (event.getFrom().getBlockX() == event.getTo().getBlockX()
+                && event.getFrom().getBlockZ() == event.getTo().getBlockZ()) {
+            return;
+        }
+        for (org.bukkit.entity.Entity passenger : event.getVehicle().getPassengers()) {
+            if (!(passenger instanceof Player player)) continue;
+            Faction own = fm.getPlayerFaction(player.getUniqueId());
+            if (own == null || own.hasBorder()) continue;
+            Faction enemyAtTo = fm.getCloserEnemyFaction(own, event.getTo());
+            if (enemyAtTo != null) {
+                org.bukkit.Location ownSpawn = own.getSpawnLocation();
+                if (ownSpawn != null && ownSpawn.getWorld().equals(player.getWorld())) {
+                    Vector push = ownSpawn.toVector().subtract(event.getTo().toVector()).setY(0);
+                    if (push.lengthSquared() > 0.001) {
+                        event.getVehicle().setVelocity(push.normalize().multiply(0.5));
+                    }
+                }
+                player.sendActionBar(Component.text("Cannot cross into " + enemyAtTo.getDisplayName() + " territory!", net.kyori.adventure.text.format.NamedTextColor.RED));
+            }
         }
     }
 

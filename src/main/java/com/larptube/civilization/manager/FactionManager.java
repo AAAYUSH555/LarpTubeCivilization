@@ -447,6 +447,17 @@ public class FactionManager {
     }
 
     /**
+     * Checks if a location is strictly outside the faction's manual square WorldBorder.
+     */
+    public boolean isOutsideBorder(Faction faction, Location loc) {
+        if (faction == null || !faction.hasBorder() || loc == null || loc.getWorld() == null) return false;
+        Location center = faction.getBorderCenter();
+        if (!loc.getWorld().equals(center.getWorld())) return false;
+        double half = faction.getBorderSize() / 2.0;
+        return Math.abs(loc.getX() - center.getX()) > half || Math.abs(loc.getZ() - center.getZ()) > half;
+    }
+
+    /**
      * Returns the other faction whose spawn point is strictly closer to loc than the given faction's spawn.
      * Used for automatic dividing lines when no manual WorldBorder is set.
      */
@@ -476,6 +487,64 @@ public class FactionManager {
             }
         }
         return closestEnemy;
+    }
+
+    /**
+     * Spawns a visible vertical particle wall along the dividing line whenever a player is near it.
+     */
+    public void spawnTerritoryBorderParticles() {
+        if (!bordersEnabled) return;
+        for (Player player : Bukkit.getOnlinePlayers()) {
+            Faction own = getPlayerFaction(player.getUniqueId());
+            if (own == null || own.hasBorder()) continue;
+            Location ownSpawn = own.getSpawnLocation();
+            if (ownSpawn == null || !player.getWorld().equals(ownSpawn.getWorld())) continue;
+
+            Location pLoc = player.getLocation();
+            for (Faction other : factions.values()) {
+                if (other.getId().equals(own.getId())) continue;
+                Location otherSpawn = other.getSpawnLocation();
+                if (otherSpawn == null || !player.getWorld().equals(otherSpawn.getWorld())) continue;
+
+                // Perpendicular bisector between ownSpawn (A) and otherSpawn (B)
+                double ax = ownSpawn.getX(), az = ownSpawn.getZ();
+                double bx = otherSpawn.getX(), bz = otherSpawn.getZ();
+                double mx = (ax + bx) / 2.0, mz = (az + bz) / 2.0;
+                double nx = bx - ax, nz = bz - az;
+                double len = Math.hypot(nx, nz);
+                if (len < 1.0) continue;
+                nx /= len;
+                nz /= len;
+
+                // Signed distance from player to dividing line (negative = own side, positive = enemy side)
+                double dist = (pLoc.getX() - mx) * nx + (pLoc.getZ() - mz) * nz;
+                if (Math.abs(dist) > 22.0) continue;
+
+                // Closest point on the dividing line to the player
+                double cx = pLoc.getX() - dist * nx;
+                double cz = pLoc.getZ() - dist * nz;
+                // Tangent vector along the dividing line
+                double tx = -nz, tz = nx;
+
+                Particle.DustOptions dust = new Particle.DustOptions(toBukkitColor(other.getColor()), 1.4f);
+                double baseY = pLoc.getY();
+                for (int along = -10; along <= 10; along += 2) {
+                    double wx = cx + tx * along;
+                    double wz = cz + tz * along;
+                    for (int h = 0; h <= 6; h += 2) {
+                        player.spawnParticle(Particle.DUST, wx, baseY + h, wz, 1, 0, 0, 0, 0, dust);
+                    }
+                }
+            }
+        }
+    }
+
+    private Color toBukkitColor(NamedTextColor color) {
+        if (color == NamedTextColor.AQUA || color == NamedTextColor.DARK_AQUA) return Color.fromRGB(85, 255, 255);
+        if (color == NamedTextColor.YELLOW || color == NamedTextColor.GOLD) return Color.fromRGB(255, 220, 60);
+        if (color == NamedTextColor.GREEN || color == NamedTextColor.DARK_GREEN) return Color.fromRGB(85, 255, 85);
+        if (color == NamedTextColor.RED || color == NamedTextColor.DARK_RED) return Color.fromRGB(255, 85, 85);
+        return Color.fromRGB(255, 255, 255);
     }
 
     public boolean setLeader(Player player) {

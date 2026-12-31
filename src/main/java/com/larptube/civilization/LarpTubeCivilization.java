@@ -80,7 +80,10 @@ public class LarpTubeCivilization extends JavaPlugin {
         scoreboardManager.updateAll();
         bossBarManager.update();
 
-        Bukkit.getScheduler().runTaskTimer(this, () -> factionManager.spawnLeaderCrownParticles(), 4L, 4L);
+        Bukkit.getScheduler().runTaskTimer(this, () -> {
+            factionManager.spawnLeaderCrownParticles();
+            factionManager.spawnTerritoryBorderParticles();
+        }, 4L, 4L);
 
         getLogger().info("LarpTubeCivilization enabled successfully!");
     }
