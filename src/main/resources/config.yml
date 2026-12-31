@@ -49,15 +49,18 @@ airdrop:
   # Distance range from a solo player (in blocks)
   min-distance: 100
   max-distance: 200
-  # Items inside each chest (ITEM_NAME:AMOUNT)
+  # How many random items each chest gets
+  min-items: 3
+  max-items: 6
+  # Items inside the random pool (ITEM_NAME:MIN-MAX)
   loot:
-    - "BREAD:8"
-    - "COOKED_BEEF:6"
-    - "APPLE:6"
-    - "GOLDEN_APPLE:1"
-    - "WHEAT_SEEDS:8"
-    - "OAK_SAPLING:2"
-    - "TORCH:16"
+    - "BREAD:4-12"
+    - "COOKED_BEEF:3-8"
+    - "APPLE:3-8"
+    - "GOLDEN_APPLE:1-2"
+    - "WHEAT_SEEDS:4-12"
+    - "OAK_SAPLING:1-4"
+    - "TORCH:8-24"
 
 # 7. FACTIONS (teams)
 factions:
@@ -104,6 +107,7 @@ phases:
     friendly-fire: true
     lock-entry: true
     start-grace: true
+    hunger-multiplier: 1.5
   - id: skirmish
     display: "PvP Enabled"
     instruction: "Attack other civilizations! Friendly Fire is ON!"

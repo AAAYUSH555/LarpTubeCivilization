@@ -5,7 +5,6 @@ import com.larptube.civilization.model.Faction;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.minimessage.MiniMessage;
-import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.Particle;
@@ -24,14 +23,18 @@ import java.util.*;
 public class AirdropManager {
     private static final MiniMessage MM = MiniMessage.miniMessage();
 
+    private record LootEntry(Material material, int minAmount, int maxAmount) {}
+
     private final LarpTubeCivilization plugin;
     private final Random random = new Random();
     private final Map<String, Integer> droppedCounts = new HashMap<>();
-    private final List<ItemStack> lootTable = new ArrayList<>();
+    private final List<LootEntry> lootTable = new ArrayList<>();
 
     private int maxPerFaction = 50;
     private int minDistance = 100;
     private int maxDistance = 200;
+    private int minItems = 3;
+    private int maxItems = 6;
 
     public AirdropManager(LarpTubeCivilization plugin) {
         this.plugin = plugin;
@@ -44,6 +47,8 @@ public class AirdropManager {
         maxPerFaction = Math.max(1, plugin.getConfig().getInt("airdrop.max-per-faction", 50));
         minDistance = Math.max(10, plugin.getConfig().getInt("airdrop.min-distance", 100));
         maxDistance = Math.max(minDistance, plugin.getConfig().getInt("airdrop.max-distance", 200));
+        minItems = Math.max(1, plugin.getConfig().getInt("airdrop.min-items", 3));
+        maxItems = Math.max(minItems, plugin.getConfig().getInt("airdrop.max-items", 6));
 
         List<String> rawLoot = plugin.getConfig().getStringList("airdrop.loot");
         for (String entry : rawLoot) {
@@ -51,20 +56,32 @@ public class AirdropManager {
             String matName = parts[0].trim().toUpperCase(Locale.ROOT);
             Material mat = Material.matchMaterial(matName);
             if (mat == null || !mat.isItem()) continue;
-            int amount = 1;
+
+            int minAmt = 1;
+            int maxAmt = 1;
             if (parts.length >= 2) {
+                String range = parts[1].trim();
                 try {
-                    amount = Math.max(1, Math.min(mat.getMaxStackSize(), Integer.parseInt(parts[1].trim())));
+                    if (range.contains("-")) {
+                        String[] bounds = range.split("-");
+                        minAmt = Math.max(1, Integer.parseInt(bounds[0].trim()));
+                        maxAmt = Math.max(minAmt, Integer.parseInt(bounds[1].trim()));
+                    } else {
+                        minAmt = Math.max(1, Integer.parseInt(range));
+                        maxAmt = minAmt;
+                    }
                 } catch (NumberFormatException ignored) {
                 }
             }
-            lootTable.add(new ItemStack(mat, amount));
+            minAmt = Math.min(mat.getMaxStackSize(), minAmt);
+            maxAmt = Math.min(mat.getMaxStackSize(), maxAmt);
+            lootTable.add(new LootEntry(mat, minAmt, maxAmt));
         }
 
         if (lootTable.isEmpty()) {
-            lootTable.add(new ItemStack(Material.BREAD, 8));
-            lootTable.add(new ItemStack(Material.COOKED_BEEF, 6));
-            lootTable.add(new ItemStack(Material.APPLE, 4));
+            lootTable.add(new LootEntry(Material.BREAD, 4, 12));
+            lootTable.add(new LootEntry(Material.COOKED_BEEF, 3, 8));
+            lootTable.add(new LootEntry(Material.APPLE, 3, 8));
         }
 
         ConfigurationSection counts = dataConfig.getConfigurationSection("airdrops");
@@ -96,8 +113,8 @@ public class AirdropManager {
     }
 
     /**
-     * Drops one supply chest near a random online player in the faction.
-     * Returns null if the faction hit its max limit or has no online players.
+     * Drops one supply chest with randomized loot between two faction players in range,
+     * or 100-200 blocks away from a solo player.
      */
     public Location dropNearFactionPlayer(Faction faction) {
         if (faction == null) return null;
@@ -144,10 +161,16 @@ public class AirdropManager {
             for (int i = 0; i < inv.getSize(); i++) slots.add(i);
             Collections.shuffle(slots, random);
 
-            int idx = 0;
-            for (ItemStack item : lootTable) {
-                if (idx >= slots.size()) break;
-                inv.setItem(slots.get(idx++), item.clone());
+            List<LootEntry> pool = new ArrayList<>(lootTable);
+            Collections.shuffle(pool, random);
+
+            int countToPick = minItems + random.nextInt(maxItems - minItems + 1);
+            countToPick = Math.min(countToPick, Math.min(pool.size(), slots.size()));
+
+            for (int i = 0; i < countToPick; i++) {
+                LootEntry entry = pool.get(i);
+                int amount = entry.minAmount() + random.nextInt(entry.maxAmount() - entry.minAmount() + 1);
+                inv.setItem(slots.get(i), new ItemStack(entry.material(), amount));
             }
         }
 

@@ -62,7 +62,8 @@ public class PhaseManager {
             Boolean friendlyFire = map.get("friendly-fire") instanceof Boolean b ? b : null;
             Boolean lockEntry = map.get("lock-entry") instanceof Boolean b ? b : null;
             Boolean startGrace = map.get("start-grace") instanceof Boolean b ? b : null;
-            phases.add(new Phase(id, display, instruction, Math.max(1, duration), pvp, oneLife, friendlyFire, lockEntry, startGrace));
+            double hungerMult = map.get("hunger-multiplier") instanceof Number n ? Math.max(0.0, n.doubleValue()) : 1.0;
+            phases.add(new Phase(id, display, instruction, Math.max(1, duration), pvp, oneLife, friendlyFire, lockEntry, startGrace, hungerMult));
         }
     }
 
@@ -103,7 +104,7 @@ public class PhaseManager {
             id = baseId + "_" + suffix++;
         }
         boolean pvp = currentIndex >= 0 && currentIndex < phases.size() && phases.get(currentIndex).pvp();
-        Phase created = new Phase(id, display, display, Math.max(1, minutes) * 60, pvp, null, null, null, null);
+        Phase created = new Phase(id, display, display, Math.max(1, minutes) * 60, pvp, null, null, null, null, 1.0);
         phases.add(created);
 
         List<Map<?, ?>> rawList = plugin.getConfig().getMapList("phases");

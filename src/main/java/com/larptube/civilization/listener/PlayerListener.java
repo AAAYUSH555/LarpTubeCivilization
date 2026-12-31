@@ -5,6 +5,7 @@ import com.larptube.civilization.gui.IconPickerGUI;
 import com.larptube.civilization.manager.FactionManager;
 import com.larptube.civilization.manager.OneLifeManager;
 import com.larptube.civilization.model.Faction;
+import com.larptube.civilization.model.Phase;
 import io.papermc.paper.event.player.AsyncChatEvent;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.minimessage.MiniMessage;
@@ -18,6 +19,7 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.Action;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
+import org.bukkit.event.entity.FoodLevelChangeEvent;
 import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.entity.SpawnerSpawnEvent;
 import org.bukkit.event.inventory.InventoryClickEvent;
@@ -31,9 +33,14 @@ import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.persistence.PersistentDataType;
 
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
+
 public class PlayerListener implements Listener {
     private static final MiniMessage MM = MiniMessage.miniMessage();
     private final LarpTubeCivilization plugin;
+    private final Map<UUID, Double> hungerRemainder = new HashMap<>();
 
     public PlayerListener(LarpTubeCivilization plugin) {
         this.plugin = plugin;
@@ -146,6 +153,31 @@ public class PlayerListener implements Listener {
         player.closeInventory();
         player.sendMessage(Component.text("Updated " + faction.getDisplayName() + " icon to ", net.kyori.adventure.text.format.NamedTextColor.GREEN)
                 .append(MM.deserialize(iconTag)));
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onFoodChange(FoodLevelChangeEvent event) {
+        if (!(event.getEntity() instanceof Player player)) return;
+        Phase current = plugin.getPhaseManager().getCurrentPhase();
+        if (current == null || !plugin.getPhaseManager().isRunning()) return;
+
+        double mult = current.hungerMultiplier();
+        if (mult == 1.0) return;
+
+        int oldLevel = player.getFoodLevel();
+        int newLevel = event.getFoodLevel();
+        if (newLevel >= oldLevel) return; // only scale hunger loss, not eating
+
+        if (mult <= 0.0) {
+            event.setCancelled(true);
+            return;
+        }
+
+        int rawLoss = oldLevel - newLevel;
+        double totalLoss = rawLoss * mult + hungerRemainder.getOrDefault(player.getUniqueId(), 0.0);
+        int appliedLoss = (int) Math.floor(totalLoss);
+        hungerRemainder.put(player.getUniqueId(), totalLoss - appliedLoss);
+        event.setFoodLevel(Math.max(0, oldLevel - appliedLoss));
     }
 
     @EventHandler(ignoreCancelled = true)
