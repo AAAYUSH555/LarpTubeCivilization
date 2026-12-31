@@ -12,6 +12,7 @@ import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -51,8 +52,15 @@ public class RolePickerGUI implements InventoryHolder {
             if (meta != null) {
                 meta.displayName(Component.text(role.getDisplayName(), role.getColor())
                         .decoration(TextDecoration.ITALIC, false));
-                meta.lore(List.of(Component.text("Click to choose " + role.getDisplayName(), NamedTextColor.GRAY)
-                        .decoration(TextDecoration.ITALIC, false)));
+                List<Component> lore = new ArrayList<>();
+                for (String line : role.getDescription()) {
+                    lore.add(Component.text("• " + line, NamedTextColor.WHITE)
+                            .decoration(TextDecoration.ITALIC, false));
+                }
+                lore.add(Component.empty());
+                lore.add(Component.text("Click to choose " + role.getDisplayName(), NamedTextColor.YELLOW)
+                        .decoration(TextDecoration.ITALIC, false));
+                meta.lore(lore);
                 stack.setItemMeta(meta);
             }
             inventory.setItem(entry.getKey(), stack);

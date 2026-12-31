@@ -77,6 +77,7 @@ public class LarpTubeCivilization extends JavaPlugin {
         for (Player player : Bukkit.getOnlinePlayers()) {
             factionManager.applyPlayerFormatting(player);
             factionManager.applyPlayerBorder(player);
+            roleManager.applyRolePerks(player);
             scoreboardManager.setupPlayer(player);
             bossBarManager.addPlayer(player);
         }

@@ -5,6 +5,7 @@ import com.larptube.civilization.gui.IconPickerGUI;
 import com.larptube.civilization.gui.RolePickerGUI;
 import com.larptube.civilization.manager.FactionManager;
 import com.larptube.civilization.manager.OneLifeManager;
+import com.larptube.civilization.manager.RoleManager;
 import com.larptube.civilization.model.Faction;
 import com.larptube.civilization.model.Phase;
 import com.larptube.civilization.model.PlayerRole;
@@ -13,14 +14,17 @@ import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.minimessage.MiniMessage;
 import org.bukkit.Bukkit;
+import org.bukkit.GameMode;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
+import org.bukkit.enchantments.Enchantment;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Projectile;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.Action;
+import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.FoodLevelChangeEvent;
 import org.bukkit.event.entity.PlayerDeathEvent;
@@ -28,9 +32,12 @@ import org.bukkit.event.entity.SpawnerSpawnEvent;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryCloseEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
+import org.bukkit.event.inventory.InventoryType;
 import org.bukkit.event.player.AsyncPlayerPreLoginEvent;
 import org.bukkit.event.player.PlayerChangedWorldEvent;
+import org.bukkit.event.player.PlayerDropItemEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
+import org.bukkit.event.player.PlayerItemConsumeEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
@@ -42,14 +49,17 @@ import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.persistence.PersistentDataType;
 
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Random;
 import java.util.UUID;
 
 public class PlayerListener implements Listener {
     private static final MiniMessage MM = MiniMessage.miniMessage();
     private final LarpTubeCivilization plugin;
     private final Map<UUID, Double> hungerRemainder = new HashMap<>();
+    private final Random random = new Random();
 
     public PlayerListener(LarpTubeCivilization plugin) {
         this.plugin = plugin;
@@ -93,12 +103,15 @@ public class PlayerListener implements Listener {
         plugin.getScoreboardManager().updateAll();
         plugin.getBossBarManager().update();
 
-        if (plugin.getRoleManager().getRole(player.getUniqueId()) == null) {
+        RoleManager rm = plugin.getRoleManager();
+        if (rm.getRole(player.getUniqueId()) == null) {
             Bukkit.getScheduler().runTaskLater(plugin, () -> {
-                if (player.isOnline() && plugin.getRoleManager().getRole(player.getUniqueId()) == null) {
+                if (player.isOnline() && rm.getRole(player.getUniqueId()) == null) {
                     new RolePickerGUI().open(player);
                 }
             }, 5L);
+        } else {
+            rm.applyRolePerks(player);
         }
     }
 
@@ -207,9 +220,15 @@ public class PlayerListener implements Listener {
     public void onRespawn(PlayerRespawnEvent event) {
         Player player = event.getPlayer();
         FactionManager fm = plugin.getFactionManager();
-        if (fm.isLeader(player.getUniqueId())) {
-            Bukkit.getScheduler().runTask(plugin, () -> fm.applyLeaderPerks(player));
-        }
+        RoleManager rm = plugin.getRoleManager();
+        Bukkit.getScheduler().runTask(plugin, () -> {
+            if (!player.isOnline()) return;
+            if (fm.isLeader(player.getUniqueId())) {
+                fm.applyLeaderPerks(player);
+            }
+            rm.applyRolePerks(player);
+            rm.ensureBoundTool(player);
+        });
     }
 
     @EventHandler
@@ -267,7 +286,10 @@ public class PlayerListener implements Listener {
         PlayerRole role = gui.getRoleForSlot(event.getRawSlot());
         if (role == null) return;
 
-        plugin.getRoleManager().setRole(player.getUniqueId(), role);
+        RoleManager rm = plugin.getRoleManager();
+        rm.setRole(player.getUniqueId(), role);
+        rm.applyRolePerks(player);
+        rm.giveStarterKit(player, role);
         player.closeInventory();
         player.sendMessage(Component.text("You chose the ", NamedTextColor.GREEN)
                 .append(Component.text(role.getDisplayName(), role.getColor()))
@@ -275,9 +297,77 @@ public class PlayerListener implements Listener {
     }
 
     @EventHandler
+    public void onBoundItemClick(InventoryClickEvent event) {
+        if (!(event.getWhoClicked() instanceof Player player)) return;
+        if (event.getView().getTopInventory().getType() == InventoryType.CRAFTING) return;
+
+        RoleManager rm = plugin.getRoleManager();
+        boolean touchesBound = rm.isBoundItem(event.getCurrentItem())
+                || rm.isBoundItem(event.getCursor())
+                || (event.getHotbarButton() >= 0 && rm.isBoundItem(player.getInventory().getItem(event.getHotbarButton())));
+        if (touchesBound) {
+            event.setCancelled(true);
+            player.sendActionBar(Component.text("You cannot move your role tool into another inventory!", NamedTextColor.RED));
+        }
+    }
+
+    @EventHandler
     public void onRoleGuiDrag(InventoryDragEvent event) {
         if (event.getInventory().getHolder() instanceof RolePickerGUI) {
             event.setCancelled(true);
+            return;
+        }
+        if (event.getView().getTopInventory().getType() != InventoryType.CRAFTING
+                && plugin.getRoleManager().isBoundItem(event.getOldCursor())) {
+            int topSize = event.getView().getTopInventory().getSize();
+            for (int rawSlot : event.getRawSlots()) {
+                if (rawSlot < topSize) {
+                    event.setCancelled(true);
+                    return;
+                }
+            }
+        }
+    }
+
+    @EventHandler
+    public void onDropItem(PlayerDropItemEvent event) {
+        if (plugin.getRoleManager().isBoundItem(event.getItemDrop().getItemStack())) {
+            event.setCancelled(true);
+            event.getPlayer().sendActionBar(Component.text("You cannot drop your role tool!", NamedTextColor.RED));
+        }
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onBlockBreak(BlockBreakEvent event) {
+        Player player = event.getPlayer();
+        if (player.getGameMode() != GameMode.SURVIVAL || !event.isDropItems()) return;
+
+        RoleManager rm = plugin.getRoleManager();
+        if (rm.getRole(player.getUniqueId()) != PlayerRole.MINER) return;
+        if (!rm.isOre(event.getBlock().getType())) return;
+
+        ItemStack tool = player.getInventory().getItemInMainHand();
+        if (tool.containsEnchantment(Enchantment.SILK_TOUCH)) return;
+        if (random.nextDouble() >= 0.30) return;
+
+        Collection<ItemStack> drops = event.getBlock().getDrops(tool, player);
+        if (!drops.isEmpty()) {
+            ItemStack extra = new ItemStack(drops.iterator().next().getType(), 1);
+            event.getBlock().getWorld().dropItemNaturally(event.getBlock().getLocation(), extra);
+        }
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onMilkConsume(PlayerItemConsumeEvent event) {
+        if (event.getItem().getType() != Material.MILK_BUCKET) return;
+        Player player = event.getPlayer();
+        RoleManager rm = plugin.getRoleManager();
+        if (rm.getRole(player.getUniqueId()) == PlayerRole.MINER) {
+            Bukkit.getScheduler().runTask(plugin, () -> {
+                if (player.isOnline()) {
+                    rm.applyRolePerks(player);
+                }
+            });
         }
     }
 
@@ -331,6 +421,7 @@ public class PlayerListener implements Listener {
     @EventHandler
     public void onDeath(PlayerDeathEvent event) {
         Player player = event.getEntity();
+        event.getDrops().removeIf(plugin.getRoleManager()::isBoundItem);
         player.getWorld().strikeLightningEffect(player.getLocation());
 
         OneLifeManager oneLife = plugin.getOneLifeManager();
