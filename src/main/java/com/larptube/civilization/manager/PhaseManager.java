@@ -65,7 +65,8 @@ public class PhaseManager {
             Boolean startGrace = map.get("start-grace") instanceof Boolean b ? b : null;
             double hungerMult = map.get("hunger-multiplier") instanceof Number n ? Math.max(0.0, n.doubleValue()) : 1.0;
             boolean waitAtEnd = map.get("wait-at-end") instanceof Boolean b && b;
-            phases.add(new Phase(id, display, instruction, Math.max(1, duration), pvp, oneLife, friendlyFire, lockEntry, startGrace, hungerMult, waitAtEnd));
+            String borderMode = map.get("border-mode") instanceof String s ? s : null;
+            phases.add(new Phase(id, display, instruction, Math.max(1, duration), pvp, oneLife, friendlyFire, lockEntry, startGrace, hungerMult, waitAtEnd, borderMode));
         }
     }
 
@@ -106,7 +107,7 @@ public class PhaseManager {
             id = baseId + "_" + suffix++;
         }
         boolean pvp = currentIndex >= 0 && currentIndex < phases.size() && phases.get(currentIndex).pvp();
-        Phase created = new Phase(id, display, display, Math.max(1, minutes) * 60, pvp, null, null, null, null, 1.0, false);
+        Phase created = new Phase(id, display, display, Math.max(1, minutes) * 60, pvp, null, null, null, null, 1.0, false, null);
         phases.add(created);
 
         List<Map<?, ?>> rawList = plugin.getConfig().getMapList("phases");
@@ -492,6 +493,9 @@ public class PhaseManager {
         }
         if (phase.lockEntryOverride() != null) {
             this.entryLocked = phase.lockEntryOverride();
+        }
+        if (phase.borderMode() != null) {
+            plugin.getFactionManager().setBorderMode(phase.borderMode());
         }
         if (Boolean.TRUE.equals(phase.startGrace()) && !graceActive) {
             startGrace();

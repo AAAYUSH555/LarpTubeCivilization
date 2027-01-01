@@ -42,6 +42,7 @@ public class FactionManager {
     private boolean tabPrefix;
     private boolean chatPrefix;
     private boolean bordersEnabled;
+    private boolean spawnBorderActive = true;
     private int defaultSpawnRadius;
     private final Random random = new Random();
 
@@ -61,6 +62,7 @@ public class FactionManager {
         bordersEnabled = dataConfig.contains("borders.enabled")
                 ? dataConfig.getBoolean("borders.enabled")
                 : plugin.getConfig().getBoolean("borders.enabled", false);
+        spawnBorderActive = dataConfig.getBoolean("borders.spawn-active", true);
         tabPrefix = plugin.getConfig().getBoolean("factions.tab-prefix", true);
         chatPrefix = plugin.getConfig().getBoolean("factions.chat-prefix", true);
         defaultSpawnRadius = Math.max(0, plugin.getConfig().getInt("factions.default-spawn-radius", 10));
@@ -131,6 +133,7 @@ public class FactionManager {
         dataConfig.set("areas", null);
         dataConfig.set("borders", null);
         dataConfig.set("borders.enabled", bordersEnabled);
+        dataConfig.set("borders.spawn-active", spawnBorderActive);
         for (Faction faction : factions.values()) {
             if (faction.getSpawnLocation() != null) {
                 dataConfig.set("spawns." + faction.getId(), faction.getSpawnLocation());
@@ -397,10 +400,42 @@ public class FactionManager {
 
     public void setBordersEnabled(boolean enabled) {
         this.bordersEnabled = enabled;
+        if (enabled) {
+            this.spawnBorderActive = true;
+        }
         for (Player player : Bukkit.getOnlinePlayers()) {
             applyPlayerBorder(player);
         }
         plugin.saveData();
+    }
+
+    public void setBorderMode(String mode) {
+        if (mode == null) return;
+        switch (mode.trim().toLowerCase(Locale.ROOT)) {
+            case "spawn" -> {
+                this.bordersEnabled = true;
+                this.spawnBorderActive = true;
+            }
+            case "territory" -> {
+                this.bordersEnabled = true;
+                this.spawnBorderActive = false;
+            }
+            case "open", "off" -> {
+                this.bordersEnabled = false;
+                this.spawnBorderActive = false;
+            }
+            default -> {
+                return;
+            }
+        }
+        for (Player player : Bukkit.getOnlinePlayers()) {
+            applyPlayerBorder(player);
+        }
+        plugin.saveData();
+    }
+
+    public boolean isSpawnBorderEnforced(Faction faction) {
+        return bordersEnabled && spawnBorderActive && faction != null && faction.hasBorder();
     }
 
     public void setFactionBorder(Faction faction, Location center, double size) {
@@ -426,12 +461,8 @@ public class FactionManager {
     }
 
     public void applyPlayerBorder(Player player) {
-        if (!bordersEnabled) {
-            player.setWorldBorder(null);
-            return;
-        }
         Faction faction = getPlayerFaction(player.getUniqueId());
-        if (faction == null || !faction.hasBorder()) {
+        if (!isSpawnBorderEnforced(faction)) {
             player.setWorldBorder(null);
             return;
         }
@@ -496,7 +527,7 @@ public class FactionManager {
         if (!bordersEnabled) return;
         for (Player player : Bukkit.getOnlinePlayers()) {
             Faction own = getPlayerFaction(player.getUniqueId());
-            if (own == null || own.hasBorder()) continue;
+            if (own == null || isSpawnBorderEnforced(own)) continue;
             Location ownSpawn = own.getSpawnLocation();
             if (ownSpawn == null || !player.getWorld().equals(ownSpawn.getWorld())) continue;
 

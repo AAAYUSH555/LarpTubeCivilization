@@ -136,7 +136,7 @@ public class PlayerListener implements Listener {
 
         Player player = event.getPlayer();
         Faction own = fm.getPlayerFaction(player.getUniqueId());
-        if (own == null || own.hasBorder()) return;
+        if (own == null || fm.isSpawnBorderEnforced(own)) return;
 
         Faction enemyAtTo = fm.getCloserEnemyFaction(own, to);
         if (enemyAtTo == null) return;
@@ -170,7 +170,7 @@ public class PlayerListener implements Listener {
         Faction own = fm.getPlayerFaction(player.getUniqueId());
         if (own == null) return;
 
-        if (own.hasBorder()) {
+        if (fm.isSpawnBorderEnforced(own)) {
             if (fm.isOutsideBorder(own, event.getTo())) {
                 event.setCancelled(true);
                 player.sendActionBar(Component.text("Cannot teleport outside your faction border!", net.kyori.adventure.text.format.NamedTextColor.RED));
@@ -196,7 +196,7 @@ public class PlayerListener implements Listener {
         for (org.bukkit.entity.Entity passenger : event.getVehicle().getPassengers()) {
             if (!(passenger instanceof Player player)) continue;
             Faction own = fm.getPlayerFaction(player.getUniqueId());
-            if (own == null || own.hasBorder()) continue;
+            if (own == null || fm.isSpawnBorderEnforced(own)) continue;
             Faction enemyAtTo = fm.getCloserEnemyFaction(own, event.getTo());
             if (enemyAtTo != null) {
                 org.bukkit.Location ownSpawn = own.getSpawnLocation();

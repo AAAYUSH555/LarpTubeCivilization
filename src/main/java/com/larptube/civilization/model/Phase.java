@@ -11,6 +11,7 @@ public record Phase(
         Boolean lockEntryOverride,
         Boolean startGrace,
         double hungerMultiplier,
-        boolean waitAtEnd
+        boolean waitAtEnd,
+        String borderMode
 ) {
 }

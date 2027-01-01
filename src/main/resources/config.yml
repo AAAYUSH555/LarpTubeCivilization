@@ -36,7 +36,7 @@ grace-period:
 # 4. TERRITORY BORDERS (each faction gets its own island border)
 borders:
   enabled: false
-  disable-after-grace: true
+  disable-after-grace: false
 
 # 5. MOB SPAWNERS
 # true = all mob spawner cages are blocked (toggle in-game: /event spawners on|off)
@@ -91,6 +91,7 @@ one-life:
   broadcast-elimination: "<red>ELIMINATION!</red> <{color}>{faction}</{color}> <white>{player}</white> <gray>has been eliminated!</gray> <white>{remaining}</white> <gray>remain in the</gray> <{color}>{faction}</{color}> <gray>civilization.</gray>"
 
 # 9. EVENT PHASES (runs top to bottom when you run /event start)
+# border-mode: spawn = small spawn border | territory = whole civilization | open = all borders off
 phases:
   - id: starting_soon
     display: "Starting Soon"
@@ -99,6 +100,7 @@ phases:
     pvp: false
     friendly-fire: false
     lock-entry: false
+    border-mode: spawn
   - id: preparation
     display: "Preparation"
     instruction: "Join a faction and wait in the lobby to be teleported!"
@@ -106,6 +108,7 @@ phases:
     pvp: false
     friendly-fire: false
     lock-entry: false
+    border-mode: spawn
   - id: hunger
     display: "Hunger"
     instruction: "Find food and survive!"
@@ -115,23 +118,27 @@ phases:
     lock-entry: true
     start-grace: true
     hunger-multiplier: 1.5
+    border-mode: spawn
   - id: land_expansion
     display: "Land Expansion"
-    instruction: "Expand your civilization's territory!"
+    instruction: "Explore your civilization and find your monuments!"
     minutes: 20
     pvp: true
     friendly-fire: true
+    border-mode: territory
   - id: town_construction
     display: "Town Construction"
     instruction: "Build and fortify your town!"
     minutes: 40
     pvp: true
     friendly-fire: true
+    border-mode: territory
     wait-at-end: true
   - id: open_borders
     display: "Open Borders"
-    instruction: "Borders are open! Fight other civilizations!"
+    instruction: "Borders are fully open! Fight other civilizations!"
     minutes: 40
     pvp: true
     friendly-fire: true
+    border-mode: open
     wait-at-end: true
