@@ -3,6 +3,9 @@
 # After editing this file, run /event reload in chat!
 # ============================================================
 
+# Do not lower this number (used to auto-update old configs; backups go to config.old.yml)
+config-version: 2
+
 # 1. BOSS BAR (bar at the top of the screen)
 bossbar:
   enabled: true

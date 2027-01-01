@@ -19,8 +19,12 @@ import org.bukkit.plugin.java.JavaPlugin;
 
 import java.io.File;
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
 
 public class LarpTubeCivilization extends JavaPlugin {
+    private static final int CONFIG_VERSION = 2;
+
     private File dataFile;
     private YamlConfiguration dataConfig;
 
@@ -36,6 +40,7 @@ public class LarpTubeCivilization extends JavaPlugin {
     @Override
     public void onEnable() {
         saveDefaultConfig();
+        updateConfigIfOutdated();
         initDataFile();
 
         this.oneLifeManager = new OneLifeManager(this);
@@ -129,6 +134,27 @@ public class LarpTubeCivilization extends JavaPlugin {
         bossBarManager.load();
         airdropManager.load(dataConfig);
         roleManager.load(dataConfig);
+    }
+
+    private void updateConfigIfOutdated() {
+        File configFile = new File(getDataFolder(), "config.yml");
+        if (!configFile.exists()) {
+            saveDefaultConfig();
+            return;
+        }
+        YamlConfiguration diskConfig = YamlConfiguration.loadConfiguration(configFile);
+        int currentVersion = diskConfig.getInt("config-version", 1);
+        if (currentVersion >= CONFIG_VERSION) return;
+
+        File backupFile = new File(getDataFolder(), "config.old.yml");
+        try {
+            Files.copy(configFile.toPath(), backupFile.toPath(), StandardCopyOption.REPLACE_EXISTING);
+            saveResource("config.yml", true);
+            reloadConfig();
+            getLogger().info("Updated config.yml to version " + CONFIG_VERSION + " (old file saved as config.old.yml).");
+        } catch (IOException e) {
+            getLogger().warning("Could not auto-update config.yml: " + e.getMessage());
+        }
     }
 
     private void initDataFile() {
