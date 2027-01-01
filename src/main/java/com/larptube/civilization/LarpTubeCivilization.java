@@ -87,6 +87,7 @@ public class LarpTubeCivilization extends JavaPlugin {
         Bukkit.getScheduler().runTaskTimer(this, () -> {
             factionManager.spawnLeaderCrownParticles();
             factionManager.spawnTerritoryBorderParticles();
+            factionManager.enforceAllBorders();
         }, 4L, 4L);
 
         getLogger().info("LarpTubeCivilization enabled successfully!");
@@ -111,6 +112,8 @@ public class LarpTubeCivilization extends JavaPlugin {
         for (Player player : Bukkit.getOnlinePlayers()) {
             factionManager.applyPlayerFormatting(player);
             factionManager.applyPlayerBorder(player);
+            factionManager.enforcePlayerBounds(player);
+            roleManager.applyRolePerks(player);
         }
         scoreboardManager.updateAll();
         bossBarManager.update();

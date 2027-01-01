@@ -177,6 +177,11 @@ public class FactionManager {
     }
 
     public void assignPlayer(UUID uuid, Faction faction) {
+        String oldId = playerFactions.get(uuid);
+        if (oldId != null && (faction == null || !oldId.equals(faction.getId()))
+                && uuid.equals(factionLeaders.get(oldId))) {
+            removeLeader(oldId);
+        }
         if (faction == null) {
             playerFactions.remove(uuid);
         } else {
@@ -484,8 +489,107 @@ public class FactionManager {
         if (faction == null || !faction.hasBorder() || loc == null || loc.getWorld() == null) return false;
         Location center = faction.getBorderCenter();
         if (!loc.getWorld().equals(center.getWorld())) return false;
-        double half = faction.getBorderSize() / 2.0;
+        double half = faction.getBorderSize() / 2.0 + 0.05;
         return Math.abs(loc.getX() - center.getX()) > half || Math.abs(loc.getZ() - center.getZ()) > half;
+    }
+
+    /**
+     * Safety net run every 4 ticks to catch relog glitches, pistons, boats, beds, or lagged clients.
+     */
+    public void enforceAllBorders() {
+        if (!bordersEnabled) return;
+        for (Player player : Bukkit.getOnlinePlayers()) {
+            enforcePlayerBounds(player);
+        }
+    }
+
+    public void enforcePlayerBounds(Player player) {
+        if (!bordersEnabled || player == null || !player.isOnline()) return;
+        Faction own = getPlayerFaction(player.getUniqueId());
+        if (own == null) return;
+
+        Location loc = player.getLocation();
+        if (isSpawnBorderEnforced(own)) {
+            if (isOutsideBorder(own, loc)) {
+                applyPlayerBorder(player);
+                pullBackInsideSpawnBorder(player, own);
+                player.sendActionBar(Component.text("Cannot leave your spawn border!", NamedTextColor.RED));
+            }
+            return;
+        }
+
+        Faction enemy = getCloserEnemyFaction(own, loc);
+        if (enemy != null) {
+            pullBackToOwnTerritory(player, own);
+            player.sendActionBar(Component.text("Cannot enter " + enemy.getDisplayName() + " territory while borders are ON!", NamedTextColor.RED));
+        }
+    }
+
+    public void pullBackInsideSpawnBorder(Player player, Faction faction) {
+        if (player.isInsideVehicle()) {
+            player.leaveVehicle();
+        }
+        Location loc = player.getLocation();
+        Location center = faction.getBorderCenter();
+        if (center == null || !loc.getWorld().equals(center.getWorld())) return;
+
+        double half = Math.max(1.0, faction.getBorderSize() / 2.0);
+        double dx = loc.getX() - center.getX();
+        double dz = loc.getZ() - center.getZ();
+        double overshoot = Math.max(Math.abs(dx), Math.abs(dz)) - half;
+
+        Location spawn = faction.getSpawnLocation();
+        if (overshoot > 3.0 && spawn != null && spawn.getWorld().equals(loc.getWorld()) && !isOutsideBorder(faction, spawn)) {
+            player.teleport(spawn);
+            return;
+        }
+
+        double insetHalf = Math.max(0.5, half - 0.6);
+        double targetX = Math.max(center.getX() - insetHalf, Math.min(center.getX() + insetHalf, loc.getX()));
+        double targetZ = Math.max(center.getZ() - insetHalf, Math.min(center.getZ() + insetHalf, loc.getZ()));
+        Location target = new Location(loc.getWorld(), targetX, loc.getY(), targetZ, loc.getYaw(), loc.getPitch());
+        if (target.getBlock().getType().isSolid() || target.clone().add(0, 1, 0).getBlock().getType().isSolid()) {
+            int safeY = loc.getWorld().getHighestBlockYAt(target.getBlockX(), target.getBlockZ()) + 1;
+            target.setY(safeY);
+        }
+        player.teleport(target);
+        player.setVelocity(new org.bukkit.util.Vector(0, 0, 0));
+    }
+
+    public void pullBackToOwnTerritory(Player player, Faction own) {
+        Location ownSpawn = own.getSpawnLocation();
+        if (ownSpawn == null || !ownSpawn.getWorld().equals(player.getWorld())) return;
+
+        Location loc = player.getLocation();
+        // Check how far past the closest enemy dividing line the player is
+        double maxOvershoot = 0.0;
+        for (Faction other : factions.values()) {
+            if (other.getId().equals(own.getId())) continue;
+            Location otherSpawn = other.getSpawnLocation();
+            if (otherSpawn == null || !otherSpawn.getWorld().equals(loc.getWorld())) continue;
+            double ax = ownSpawn.getX(), az = ownSpawn.getZ();
+            double bx = otherSpawn.getX(), bz = otherSpawn.getZ();
+            double len = Math.hypot(bx - ax, bz - az);
+            if (len < 1.0) continue;
+            double nx = (bx - ax) / len, nz = (bz - az) / len;
+            double dist = (loc.getX() - (ax + bx) / 2.0) * nx + (loc.getZ() - (az + bz) / 2.0) * nz;
+            if (dist > maxOvershoot) {
+                maxOvershoot = dist;
+            }
+        }
+
+        if (player.isInsideVehicle() || maxOvershoot > 6.0) {
+            if (player.isInsideVehicle()) {
+                player.leaveVehicle();
+            }
+            player.teleport(ownSpawn);
+            return;
+        }
+
+        org.bukkit.util.Vector push = ownSpawn.toVector().subtract(loc.toVector()).setY(0);
+        if (push.lengthSquared() > 0.001) {
+            player.setVelocity(push.normalize().multiply(0.65).setY(0.1));
+        }
     }
 
     /**

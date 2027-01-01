@@ -26,6 +26,7 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.block.Action;
 import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
+import org.bukkit.event.entity.EntityMountEvent;
 import org.bukkit.event.entity.FoodLevelChangeEvent;
 import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.entity.SpawnerSpawnEvent;
@@ -36,6 +37,7 @@ import org.bukkit.event.inventory.InventoryType;
 import org.bukkit.event.player.AsyncPlayerPreLoginEvent;
 import org.bukkit.event.player.PlayerChangedWorldEvent;
 import org.bukkit.event.player.PlayerDropItemEvent;
+import org.bukkit.event.player.PlayerInteractEntityEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerItemConsumeEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
@@ -113,10 +115,22 @@ public class PlayerListener implements Listener {
         } else {
             rm.applyRolePerks(player);
         }
+
+        // Re-send per-player WorldBorder after login packets finish so the client cannot lose it on rejoin
+        Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            if (!player.isOnline()) return;
+            fm.applyPlayerBorder(player);
+            fm.enforcePlayerBounds(player);
+        }, 10L);
+        Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            if (!player.isOnline()) return;
+            fm.applyPlayerBorder(player);
+        }, 40L);
     }
 
     @EventHandler
     public void onQuit(PlayerQuitEvent event) {
+        hungerRemainder.remove(event.getPlayer().getUniqueId());
         plugin.getScoreboardManager().removePlayer(event.getPlayer());
         plugin.getBossBarManager().removePlayer(event.getPlayer());
         Bukkit.getScheduler().runTask(plugin, () -> {
@@ -132,35 +146,44 @@ public class PlayerListener implements Listener {
 
         org.bukkit.Location from = event.getFrom();
         org.bukkit.Location to = event.getTo();
-        if (from.getBlockX() == to.getBlockX() && from.getBlockZ() == to.getBlockZ()) return;
+        if (Math.abs(from.getX() - to.getX()) < 0.01 && Math.abs(from.getZ() - to.getZ()) < 0.01) return;
 
         Player player = event.getPlayer();
         Faction own = fm.getPlayerFaction(player.getUniqueId());
-        if (own == null || fm.isSpawnBorderEnforced(own)) return;
+        if (own == null) return;
+
+        if (fm.isSpawnBorderEnforced(own)) {
+            if (!fm.isOutsideBorder(own, to)) return;
+            player.sendActionBar(Component.text("Cannot leave your spawn border!", NamedTextColor.RED));
+            if (!fm.isOutsideBorder(own, from)) {
+                event.setTo(from);
+            } else {
+                fm.applyPlayerBorder(player);
+                fm.pullBackInsideSpawnBorder(player, own);
+            }
+            return;
+        }
 
         Faction enemyAtTo = fm.getCloserEnemyFaction(own, to);
         if (enemyAtTo == null) return;
 
-        player.sendActionBar(Component.text("Cannot enter " + enemyAtTo.getDisplayName() + " territory while borders are ON!", net.kyori.adventure.text.format.NamedTextColor.RED));
+        player.sendActionBar(Component.text("Cannot enter " + enemyAtTo.getDisplayName() + " territory while borders are ON!", NamedTextColor.RED));
 
         if (fm.getCloserEnemyFaction(own, from) == null) {
             event.setTo(from);
         } else {
-            // Already slipped past: push back smoothly toward own faction spawn
-            org.bukkit.Location ownSpawn = own.getSpawnLocation();
-            if (ownSpawn != null && ownSpawn.getWorld().equals(player.getWorld())) {
-                Vector push = ownSpawn.toVector().subtract(to.toVector()).setY(0);
-                if (push.lengthSquared() > 0.001) {
-                    player.setVelocity(push.normalize().multiply(0.65).setY(0.1));
-                }
-            }
+            fm.pullBackToOwnTerritory(player, own);
         }
     }
 
     @EventHandler(ignoreCancelled = true)
     public void onTerritoryTeleport(PlayerTeleportEvent event) {
-        if (event.getCause() != PlayerTeleportEvent.TeleportCause.ENDER_PEARL
-                && event.getCause() != PlayerTeleportEvent.TeleportCause.CHORUS_FRUIT) {
+        PlayerTeleportEvent.TeleportCause cause = event.getCause();
+        if (cause != PlayerTeleportEvent.TeleportCause.ENDER_PEARL
+                && cause != PlayerTeleportEvent.TeleportCause.CHORUS_FRUIT
+                && cause != PlayerTeleportEvent.TeleportCause.NETHER_PORTAL
+                && cause != PlayerTeleportEvent.TeleportCause.END_PORTAL
+                && cause != PlayerTeleportEvent.TeleportCause.DISMOUNT) {
             return;
         }
         FactionManager fm = plugin.getFactionManager();
@@ -173,7 +196,7 @@ public class PlayerListener implements Listener {
         if (fm.isSpawnBorderEnforced(own)) {
             if (fm.isOutsideBorder(own, event.getTo())) {
                 event.setCancelled(true);
-                player.sendActionBar(Component.text("Cannot teleport outside your faction border!", net.kyori.adventure.text.format.NamedTextColor.RED));
+                player.sendActionBar(Component.text("Cannot teleport outside your spawn border!", NamedTextColor.RED));
             }
             return;
         }
@@ -181,7 +204,7 @@ public class PlayerListener implements Listener {
         Faction enemyAtTo = fm.getCloserEnemyFaction(own, event.getTo());
         if (enemyAtTo != null) {
             event.setCancelled(true);
-            player.sendActionBar(Component.text("Cannot pearl into " + enemyAtTo.getDisplayName() + " territory!", net.kyori.adventure.text.format.NamedTextColor.RED));
+            player.sendActionBar(Component.text("Cannot enter " + enemyAtTo.getDisplayName() + " territory!", NamedTextColor.RED));
         }
     }
 
@@ -189,31 +212,69 @@ public class PlayerListener implements Listener {
     public void onVehicleMove(VehicleMoveEvent event) {
         FactionManager fm = plugin.getFactionManager();
         if (!fm.areBordersEnabled()) return;
-        if (event.getFrom().getBlockX() == event.getTo().getBlockX()
-                && event.getFrom().getBlockZ() == event.getTo().getBlockZ()) {
+        if (Math.abs(event.getFrom().getX() - event.getTo().getX()) < 0.01
+                && Math.abs(event.getFrom().getZ() - event.getTo().getZ()) < 0.01) {
             return;
         }
-        for (org.bukkit.entity.Entity passenger : event.getVehicle().getPassengers()) {
+        for (org.bukkit.entity.Entity passenger : new java.util.ArrayList<>(event.getVehicle().getPassengers())) {
             if (!(passenger instanceof Player player)) continue;
             Faction own = fm.getPlayerFaction(player.getUniqueId());
-            if (own == null || fm.isSpawnBorderEnforced(own)) continue;
+            if (own == null) continue;
+
+            if (fm.isSpawnBorderEnforced(own)) {
+                if (fm.isOutsideBorder(own, event.getTo())) {
+                    player.sendActionBar(Component.text("Cannot leave your spawn border!", NamedTextColor.RED));
+                    event.getVehicle().setVelocity(new Vector(0, 0, 0));
+                    fm.pullBackInsideSpawnBorder(player, own);
+                }
+                continue;
+            }
+
             Faction enemyAtTo = fm.getCloserEnemyFaction(own, event.getTo());
             if (enemyAtTo != null) {
-                org.bukkit.Location ownSpawn = own.getSpawnLocation();
-                if (ownSpawn != null && ownSpawn.getWorld().equals(player.getWorld())) {
-                    Vector push = ownSpawn.toVector().subtract(event.getTo().toVector()).setY(0);
-                    if (push.lengthSquared() > 0.001) {
-                        event.getVehicle().setVelocity(push.normalize().multiply(0.5));
-                    }
-                }
-                player.sendActionBar(Component.text("Cannot cross into " + enemyAtTo.getDisplayName() + " territory!", net.kyori.adventure.text.format.NamedTextColor.RED));
+                event.getVehicle().setVelocity(new Vector(0, 0, 0));
+                fm.pullBackToOwnTerritory(player, own);
+                player.sendActionBar(Component.text("Cannot cross into " + enemyAtTo.getDisplayName() + " territory!", NamedTextColor.RED));
             }
+        }
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onMount(EntityMountEvent event) {
+        if (!(event.getEntity() instanceof Player player)) return;
+        FactionManager fm = plugin.getFactionManager();
+        if (!fm.areBordersEnabled()) return;
+
+        Faction own = fm.getPlayerFaction(player.getUniqueId());
+        if (own == null) return;
+
+        org.bukkit.Location mountLoc = event.getMount().getLocation();
+        if (fm.isSpawnBorderEnforced(own)) {
+            if (fm.isOutsideBorder(own, mountLoc)) {
+                event.setCancelled(true);
+                player.sendActionBar(Component.text("Cannot mount outside your spawn border!", NamedTextColor.RED));
+            }
+            return;
+        }
+
+        Faction enemy = fm.getCloserEnemyFaction(own, mountLoc);
+        if (enemy != null) {
+            event.setCancelled(true);
+            player.sendActionBar(Component.text("Cannot mount inside " + enemy.getDisplayName() + " territory!", NamedTextColor.RED));
         }
     }
 
     @EventHandler
     public void onWorldChange(PlayerChangedWorldEvent event) {
-        plugin.getFactionManager().applyPlayerBorder(event.getPlayer());
+        Player player = event.getPlayer();
+        FactionManager fm = plugin.getFactionManager();
+        fm.applyPlayerBorder(player);
+        fm.enforcePlayerBounds(player);
+        Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            if (!player.isOnline()) return;
+            fm.applyPlayerBorder(player);
+            fm.enforcePlayerBounds(player);
+        }, 5L);
     }
 
     @EventHandler
@@ -226,9 +287,16 @@ public class PlayerListener implements Listener {
             if (fm.isLeader(player.getUniqueId())) {
                 fm.applyLeaderPerks(player);
             }
+            fm.applyPlayerBorder(player);
+            fm.enforcePlayerBounds(player);
             rm.applyRolePerks(player);
             rm.ensureBoundTool(player);
         });
+        Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            if (!player.isOnline()) return;
+            fm.applyPlayerBorder(player);
+            fm.enforcePlayerBounds(player);
+        }, 10L);
     }
 
     @EventHandler
@@ -334,6 +402,21 @@ public class PlayerListener implements Listener {
         if (plugin.getRoleManager().isBoundItem(event.getItemDrop().getItemStack())) {
             event.setCancelled(true);
             event.getPlayer().sendActionBar(Component.text("You cannot drop your role tool!", NamedTextColor.RED));
+        }
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onBoundItemInteractEntity(PlayerInteractEntityEvent event) {
+        org.bukkit.entity.Entity target = event.getRightClicked();
+        if (!(target instanceof org.bukkit.entity.ItemFrame)
+                && !(target instanceof org.bukkit.entity.ArmorStand)
+                && !(target instanceof org.bukkit.entity.Allay)) {
+            return;
+        }
+        ItemStack item = event.getPlayer().getInventory().getItem(event.getHand());
+        if (plugin.getRoleManager().isBoundItem(item)) {
+            event.setCancelled(true);
+            event.getPlayer().sendActionBar(Component.text("You cannot give away your role tool!", NamedTextColor.RED));
         }
     }
 
